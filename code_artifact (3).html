@@ -1,0 +1,1916 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>桌上型線鋸機 (Scroll Saw) 轉彎模擬練習器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      font-family: 'Noto Sans TC', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #1c1917; /* 深色工作台基底 */
+      touch-action: none;
+    }
+    /* 自訂捲動條與微調 */
+    .wood-panel {
+      background: linear-gradient(135deg, #292524 0%, #1c1917 100%);
+      border: 1px solid #44403c;
+    }
+    .control-pad {
+      background: rgba(28, 25, 23, 0.85);
+      backdrop-filter: blur(8px);
+      border: 2px solid #57534e;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6);
+    }
+    .btn-tactile {
+      transition: transform 0.08s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn-tactile:active, .btn-active {
+      transform: scale(0.94);
+      box-shadow: inset 0 3px 8px rgba(0,0,0,0.5);
+    }
+    @keyframes pulse-danger {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+      50% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+    }
+    .danger-pulse {
+      animation: pulse-danger 1s infinite;
+    }
+  </style>
+</head>
+<body class="text-stone-100 flex flex-col h-screen w-screen overflow-hidden">
+
+  <!-- 頂部教學儀表板 (Top HUD) -->
+  <header class="wood-panel px-3 py-2 sm:px-5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 z-20 shrink-0 shadow-lg">
+    <!-- 左側：標題與關卡選擇 -->
+    <div class="flex items-center gap-2 sm:gap-3">
+      <div class="bg-amber-600 text-white p-1.5 sm:p-2 rounded-xl shadow flex items-center justify-center">
+        <!-- 線鋸圖示 SVG -->
+        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v20M9 5l3-3 3 3M9 19l3 3 3-3M4 12h16" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-sm sm:text-base font-black tracking-wide text-amber-400 leading-tight">線鋸機轉彎模擬練習器</h1>
+        <p class="text-[11px] text-stone-400 hidden sm:block">口訣：鋸條是圓心，木頭是指針；有前進，才能轉彎！</p>
+      </div>
+
+      <!-- 關卡選單 -->
+      <select id="levelSelect" class="ml-1 sm:ml-2 bg-stone-800 border border-stone-600 text-amber-200 text-xs sm:text-sm font-bold rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-amber-500 cursor-pointer">
+        <option value="0">第 1 關：大波浪線 (S型協調)</option>
+        <option value="1">第 2 關：蚊香同心圓 (連續曲率)</option>
+        <option value="2">第 3 關：直角轉彎 (三步驟退刀)</option>
+        <option value="3">第 4 關：綜合愛心 (實戰測驗)</option>
+      </select>
+    </div>
+
+    <!-- 中間：即時物理狀態與應力條 -->
+    <div class="flex items-center gap-3 sm:gap-5 flex-1 justify-center max-w-xl">
+      <!-- 鋸條側向應力計 -->
+      <div class="flex-1 min-w-[130px] max-w-[220px]">
+        <div class="flex justify-between text-xs font-bold mb-1">
+          <span class="text-stone-300 flex items-center gap-1">
+            <span>鋸條側向應力</span>
+          </span>
+          <span id="stressText" class="text-emerald-400">0% (安全)</span>
+        </div>
+        <div class="w-full h-3 bg-stone-900 rounded-full overflow-hidden border border-stone-700 p-0.5">
+          <div id="stressBar" class="h-full rounded-full transition-all duration-75 bg-emerald-500" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- 數據統計 -->
+      <div class="flex items-center gap-2 sm:gap-3 text-xs sm:text-sm">
+        <div class="bg-stone-900/90 border border-stone-700 px-2.5 py-1 rounded-xl text-center">
+          <div class="text-[10px] text-stone-400">路線準度</div>
+          <div id="accuracyDisplay" class="font-black text-sky-400">100%</div>
+        </div>
+        <div class="bg-stone-900/90 border border-stone-700 px-2.5 py-1 rounded-xl text-center">
+          <div class="text-[10px] text-stone-400">斷條次數</div>
+          <div id="breaksDisplay" class="font-black text-rose-400">0</div>
+        </div>
+        <div class="bg-stone-900/90 border border-stone-700 px-2.5 py-1 rounded-xl text-center">
+          <div class="text-[10px] text-stone-400">燒焦處</div>
+          <div id="burnDisplay" class="font-black text-amber-500">0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右側：模式切換、音效與重置按鈕 -->
+    <div class="flex items-center gap-1.5 sm:gap-2">
+      <button id="powerToggleBtn" class="bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 text-white text-xs font-black px-2.5 py-1.5 rounded-xl btn-tactile shadow" title="開啟或關閉線鋸機電源（人離機停）">
+        ⚡ 電源：運轉中
+      </button>
+      <button id="modeToggleBtn" class="bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 text-xs font-bold px-2.5 py-1.5 rounded-xl btn-tactile" title="切換雙手搖桿或觸控拖曳">
+        操作：雙手控制
+      </button>
+      <button id="soundToggleBtn" class="bg-stone-800 hover:bg-stone-700 border border-stone-600 text-amber-400 text-xs font-bold px-2.5 py-1.5 rounded-xl btn-tactile" title="開啟/關閉線鋸機音效">
+        🔊 音效開
+      </button>
+      <button id="safetyBtn" class="bg-amber-900/80 hover:bg-amber-800 border border-amber-600 text-amber-200 text-xs font-bold px-2.5 py-1.5 rounded-xl btn-tactile">
+        🥽 安全檢核
+      </button>
+      <button id="helpBtn" class="bg-sky-900/80 hover:bg-sky-800 border border-sky-600 text-sky-200 text-xs font-bold px-2.5 py-1.5 rounded-xl btn-tactile">
+        📖 教學提示
+      </button>
+      <button id="resetBtn" class="bg-stone-700 hover:bg-stone-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl btn-tactile shadow">
+        ↻ 重來
+      </button>
+    </div>
+  </header>
+
+  <!-- 即時教學狀態提示橫幅 -->
+  <div id="statusBanner" class="bg-stone-800/95 border-b border-stone-700 px-4 py-1.5 text-center text-xs sm:text-sm font-bold text-emerald-300 flex items-center justify-center gap-2 z-10 shrink-0 transition-colors">
+    <span id="statusIcon">🟢</span>
+    <span id="statusMessage">準備就緒：右手向上推「前進」，左手微調「轉向」，沿著虛線鋸切！</span>
+  </div>
+
+  <!-- 主模擬畫布區 -->
+  <main class="relative flex-1 w-full h-full overflow-hidden flex items-center justify-center">
+    <canvas id="sawCanvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+
+    <!-- ========================================== -->
+    <!-- 模式 A：平板雙手分工虛擬控制器 (預設顯示)      -->
+    <!-- ========================================== -->
+    <div id="dualHandControls" class="pointer-events-none absolute inset-0 flex items-end justify-between p-3 sm:p-6 z-10">
+      
+      <!-- 左手區：舵手（控制木板旋轉方向） -->
+      <div class="pointer-events-auto control-pad rounded-3xl p-3 sm:p-4 flex flex-col items-center gap-2 w-[165px] sm:w-[210px]">
+        <div class="flex items-center justify-between w-full px-1">
+          <span class="text-xs font-black text-amber-400">左手：舵手 (旋轉木板)</span>
+          <span class="text-[10px] text-stone-400 bg-stone-800 px-1.5 py-0.5 rounded">A / D 鍵</span>
+        </div>
+
+        <!-- 視覺化轉盤與左右微調按鈕 -->
+        <div class="relative w-28 h-28 sm:w-36 sm:h-36 rounded-full bg-stone-900 border-2 border-stone-600 flex items-center justify-center shadow-inner" id="steeringWheelZone">
+          <!-- 刻度環 -->
+          <div id="steeringDial" class="w-full h-full rounded-full relative flex items-center justify-center transition-transform duration-75">
+            <div class="absolute top-1.5 w-2 h-3 bg-amber-500 rounded-full"></div>
+            <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full border border-dashed border-stone-600 flex items-center justify-center text-[11px] text-stone-400 text-center leading-tight pointer-events-none">
+              拖曳轉盤<br>或按左右鍵
+            </div>
+          </div>
+        </div>
+
+        <!-- 精準微調按鈕 (適合細膩轉彎) -->
+        <div class="grid grid-cols-2 gap-2 w-full">
+          <button id="turnLeftBtn" class="bg-stone-700 hover:bg-stone-600 active:bg-amber-600 text-white font-black py-2.5 sm:py-3 rounded-2xl text-sm sm:text-base btn-tactile flex items-center justify-center gap-1 shadow">
+            ↺ 左轉
+          </button>
+          <button id="turnRightBtn" class="bg-stone-700 hover:bg-stone-600 active:bg-amber-600 text-white font-black py-2.5 sm:py-3 rounded-2xl text-sm sm:text-base btn-tactile flex items-center justify-center gap-1 shadow">
+            右轉 ↻
+          </button>
+        </div>
+      </div>
+
+      <!-- 中下方：退刀安全提示小卡 -->
+      <div class="hidden md:flex flex-col items-center bg-stone-900/80 border border-stone-700/80 backdrop-blur px-4 py-2 rounded-2xl text-xs text-stone-300 max-w-xs text-center mb-1">
+        <span class="font-bold text-amber-400 mb-0.5">💡 遇到急轉彎（直角）怎麼辦？</span>
+        <span>1. 停止前進 → 2. 向下拉「微幅退刀」清出空間 → 3. 旋轉木板對準新線 → 4. 繼續前進</span>
+      </div>
+
+      <!-- 右手區：推進手（控制前進鋸切與退刀） -->
+      <div class="pointer-events-auto control-pad rounded-3xl p-3 sm:p-4 flex flex-col items-center gap-2 w-[165px] sm:w-[210px]">
+        <div class="flex items-center justify-between w-full px-1">
+          <span class="text-xs font-black text-emerald-400">右手：推進 (送進木料)</span>
+          <span class="text-[10px] text-stone-400 bg-stone-800 px-1.5 py-0.5 rounded">W / S 鍵</span>
+        </div>
+
+        <!-- 推桿與按鈕組合 -->
+        <div class="flex items-center gap-2.5 w-full h-36 sm:h-44">
+          <!-- 垂直滑動推桿 -->
+          <div id="throttleTrack" class="relative w-14 sm:w-16 h-full bg-stone-900 rounded-2xl border-2 border-stone-600 flex flex-col justify-between items-center py-2 cursor-pointer overflow-hidden">
+            <span class="text-[10px] font-bold text-emerald-400 z-10 pointer-events-none">前進 ▲</span>
+            <!-- 零點基準線 -->
+            <div class="w-full h-0.5 bg-stone-600"></div>
+            <span class="text-[10px] font-bold text-sky-400 z-10 pointer-events-none">退刀 ▼</span>
+
+            <!-- 推桿握把 -->
+            <div id="throttleThumb" class="absolute left-1 right-1 h-11 bg-gradient-to-b from-emerald-500 to-emerald-700 rounded-xl shadow-lg border border-emerald-300 flex items-center justify-center text-white font-black text-xs pointer-events-none" style="top: calc(50% - 22px);">
+              推桿
+            </div>
+          </div>
+
+          <!-- 右側快速按住按鈕（防手滑替代方案） -->
+          <div class="flex-1 h-full flex flex-col gap-2">
+            <button id="feedForwardBtn" class="flex-[2] bg-emerald-700 hover:bg-emerald-600 active:bg-emerald-500 text-white font-black rounded-2xl text-sm sm:text-base btn-tactile flex flex-col items-center justify-center shadow leading-tight">
+              <span>▲</span>
+              <span>前進鋸切</span>
+              <span class="text-[10px] font-normal opacity-80">(按住推進)</span>
+            </button>
+            <button id="feedReverseBtn" class="flex-1 bg-sky-800 hover:bg-sky-700 active:bg-sky-600 text-sky-100 font-bold rounded-2xl text-xs sm:text-sm btn-tactile flex items-center justify-center gap-1 shadow">
+              <span>▼ 微幅退刀</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 模式 B：直接觸控拖曳提示浮層                 -->
+    <!-- ========================================== -->
+    <div id="directTouchHint" class="hidden pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 bg-stone-900/90 border border-amber-500/50 px-4 py-2 rounded-2xl text-xs sm:text-sm text-amber-200 text-center shadow-xl z-10">
+      <strong>直接觸控模式：</strong>單指拖曳木板「往前推」或「沿原路退後」；雙指旋轉木板（或按畫面左右微調鈕）。
+      <div class="pointer-events-auto flex justify-center gap-3 mt-2">
+        <button id="directLeftBtn" class="bg-stone-700 active:bg-amber-600 text-white px-4 py-1.5 rounded-xl font-bold text-xs">↺ 左微調</button>
+        <button id="directRightBtn" class="bg-stone-700 active:bg-amber-600 text-white px-4 py-1.5 rounded-xl font-bold text-xs">右微調 ↻</button>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ========================================== -->
+  <!-- 彈窗 1：鋸條斷裂教育回饋視窗                 -->
+  <!-- ========================================== -->
+  <div id="breakModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-stone-900 border-2 border-rose-500 rounded-3xl max-w-md w-full p-6 shadow-2xl text-center transform scale-100">
+      <div class="w-16 h-16 bg-rose-500/20 text-rose-500 rounded-full flex items-center justify-center mx-auto mb-3 text-3xl font-black border border-rose-500/40">
+        💥
+      </div>
+      <h2 class="text-xl sm:text-2xl font-black text-rose-400 mb-2">啪！線鋸鋸條斷裂了！</h2>
+      <p id="breakReasonText" class="text-sm sm:text-base text-stone-200 bg-stone-800/90 p-3.5 rounded-2xl border border-stone-700 mb-4 leading-relaxed text-left">
+        原因分析：木板在幾乎沒有前進的情況下強行旋轉，導致鋸條側面承受過大彎曲應力而斷裂。
+      </p>
+      <div class="bg-amber-950/60 border border-amber-700/60 rounded-2xl p-3 mb-5 text-left text-xs sm:text-sm text-amber-200">
+        <strong class="block text-amber-400 mb-1">🔧 老師的修正建議：</strong>
+        <ul class="list-disc list-inside space-y-1">
+          <li>鋸條只有<strong>最前方</strong>有鋸齒，兩側不能硬推。</li>
+          <li>口訣：<strong>「有前進，才能轉彎」</strong>。</li>
+          <li>遇到尖角轉不過去時，請先<strong>「微幅退刀」</strong>再轉向！</li>
+        </ul>
+      </div>
+      <button id="replaceBladeBtn" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-black py-3.5 rounded-2xl text-base shadow-lg btn-tactile">
+        更換新鋸條，從原地繼續練習
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- 彈窗 2：過關實習檢核成績單                   -->
+  <!-- ========================================== -->
+  <div id="completeModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-stone-900 border-2 border-emerald-500 rounded-3xl max-w-md w-full p-6 shadow-2xl text-center">
+      <div class="w-16 h-16 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto mb-3 text-3xl border border-emerald-500/40">
+        🏆
+      </div>
+      <h2 class="text-xl sm:text-2xl font-black text-emerald-400 mb-1">關卡鋸切完成！</h2>
+      <p id="completeLevelName" class="text-xs sm:text-sm text-stone-400 mb-4">第 1 關：大波浪線 (S型協調)</p>
+
+      <!-- 成績單數據格 -->
+      <div class="grid grid-cols-4 gap-2 mb-4">
+        <div class="bg-stone-800 p-2.5 rounded-2xl border border-stone-700">
+          <div class="text-[11px] text-stone-400">路線精準度</div>
+          <div id="finalAccuracy" class="text-lg sm:text-xl font-black text-sky-400 mt-0.5">95%</div>
+        </div>
+        <div class="bg-stone-800 p-2.5 rounded-2xl border border-stone-700">
+          <div class="text-[11px] text-stone-400">斷條次數</div>
+          <div id="finalBreaks" class="text-lg sm:text-xl font-black text-rose-400 mt-0.5">0 次</div>
+        </div>
+        <div class="bg-stone-800 p-2.5 rounded-2xl border border-stone-700">
+          <div class="text-[11px] text-stone-400">燒焦次數</div>
+          <div id="finalBurns" class="text-lg sm:text-xl font-black text-amber-500 mt-0.5">0 次</div>
+        </div>
+        <div class="bg-stone-800 p-2.5 rounded-2xl border border-stone-700">
+          <div class="text-[11px] text-stone-400">操作評等</div>
+          <div id="finalGrade" class="text-lg sm:text-xl font-black text-amber-400 mt-0.5">S 級</div>
+        </div>
+      </div>
+
+      <!-- 教師評語 -->
+      <div class="bg-stone-800/90 border border-stone-700 rounded-2xl p-3.5 mb-5 text-left text-xs sm:text-sm text-stone-200 leading-relaxed">
+        <strong class="text-emerald-400 block mb-1">📋 實習檢核評語：</strong>
+        <p id="finalComment">表現非常優異！雙手配合穩定，轉彎時能維持推進節奏，鋸條幾乎沒有承受多餘的側向壓力，已經具備實際上機操作的安全觀念！</p>
+      </div>
+
+      <div class="flex gap-3">
+        <button id="retryLevelBtn" class="flex-1 bg-stone-700 hover:bg-stone-600 text-white font-bold py-3 rounded-2xl text-sm btn-tactile">
+          再練一次本關
+        </button>
+        <button id="nextLevelBtn" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 rounded-2xl text-sm shadow-lg btn-tactile">
+          挑戰下一關 ➔
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- 彈窗 3：課前操作要領與物理說明               -->
+  <!-- ========================================== -->
+  <div id="helpModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-stone-900 border-2 border-amber-500 rounded-3xl max-w-lg w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg sm:text-xl font-black text-amber-400">🪚 線鋸機轉彎核心操作要領</h2>
+        <button id="closeHelpBtn" class="text-stone-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      
+      <div class="space-y-3 text-xs sm:text-sm text-stone-200 leading-relaxed">
+        <div class="bg-stone-800 p-3 rounded-2xl border border-stone-700">
+          <strong class="text-amber-300 block mb-1">1. 鋸條是圓心，木頭是時鐘指針</strong>
+          畫面中央的紅點是固定上下震動的鋸條。轉彎時，不要把木頭橫向硬推，而是以鋸條為軸心，平順旋轉木板角度。
+        </div>
+        <div class="bg-stone-800 p-3 rounded-2xl border border-stone-700">
+          <strong class="text-emerald-300 block mb-1">2. 無前進、不轉彎（雙手分工）</strong>
+          <span class="text-emerald-400 font-bold">右手</span>負責穩定往前推進木料；<span class="text-amber-400 font-bold">左手</span>像船舵一樣微調方向。如果木頭停在原地卻硬轉方向，鋸條會因為側面受壓而斷裂！
+        </div>
+        <div class="bg-stone-800 p-3 rounded-2xl border border-stone-700">
+          <strong class="text-sky-300 block mb-1">3. 急轉彎秘訣：三步驟退刀轉彎法</strong>
+          遇到第 3 關的 90 度直角時，先<strong>停住前進</strong> → 順著原鋸縫<strong>微幅退刀</strong>清出空間 → <strong>旋轉木板</strong>對準新線條 → 再繼續前進。
+        </div>
+      </div>
+
+      <button id="startPracticeBtn" class="mt-5 w-full bg-amber-600 hover:bg-amber-500 text-white font-black py-3 rounded-2xl text-base shadow-lg btn-tactile">
+        我了解了，前往開機前安全檢核 ➔
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- 彈窗 4：開機前安全檢核 SOP (必須完成才能開機) -->
+  <!-- ========================================== -->
+  <div id="safetyModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+    <div class="bg-stone-900 border-2 border-amber-500 rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl">
+      <div class="flex items-center gap-3 mb-2">
+        <span class="text-3xl">🥽</span>
+        <div>
+          <h2 class="text-lg sm:text-xl font-black text-amber-400">開機前安全檢核 (安全第一！)</h2>
+          <p class="text-xs text-stone-400">請逐一點擊完成以下 4 項安全準備，才能啟動線鋸機電源：</p>
+        </div>
+      </div>
+
+      <div class="space-y-2.5 my-4" id="safetyChecklist">
+        <!-- 檢核項目 1 -->
+        <label class="safety-item flex items-start gap-3 p-3 rounded-2xl bg-stone-800/90 border border-stone-700 hover:border-amber-500/60 cursor-pointer transition-all">
+          <input type="checkbox" class="safety-checkbox mt-1 w-5 h-5 accent-emerald-500 rounded cursor-pointer">
+          <div class="text-xs sm:text-sm">
+            <div class="font-bold text-stone-100">1. 配戴護目鏡與防塵口罩</div>
+            <div class="text-stone-400 text-[11px] sm:text-xs">防止高速木屑飛入眼睛與呼吸道；不可用嘴吹木屑。</div>
+          </div>
+        </label>
+
+        <!-- 檢核項目 2 -->
+        <label class="safety-item flex items-start gap-3 p-3 rounded-2xl bg-stone-800/90 border border-stone-700 hover:border-amber-500/60 cursor-pointer transition-all">
+          <input type="checkbox" class="safety-checkbox mt-1 w-5 h-5 accent-emerald-500 rounded cursor-pointer">
+          <div class="text-xs sm:text-sm">
+            <div class="font-bold text-stone-100">2. 嚴禁戴手套、綁好長髮與袖口</div>
+            <div class="text-stone-400 text-[11px] sm:text-xs">手套纖維容易被上下往復的鋸條勾住捲入，造成手指受傷。</div>
+          </div>
+        </label>
+
+        <!-- 檢核項目 3 -->
+        <label class="safety-item flex items-start gap-3 p-3 rounded-2xl bg-stone-800/90 border border-stone-700 hover:border-amber-500/60 cursor-pointer transition-all">
+          <input type="checkbox" class="safety-checkbox mt-1 w-5 h-5 accent-emerald-500 rounded cursor-pointer">
+          <div class="text-xs sm:text-sm">
+            <div class="font-bold text-stone-100">3. 調整「壓腳 (Hold-down)」貼近木板</div>
+            <div class="text-stone-400 text-[11px] sm:text-xs">壓腳需輕觸木板上方（留 1~2 張紙空隙），防止木板上下跳動打斷鋸條。</div>
+          </div>
+        </label>
+
+        <!-- 檢核項目 4 -->
+        <label class="safety-item flex items-start gap-3 p-3 rounded-2xl bg-stone-800/90 border border-stone-700 hover:border-amber-500/60 cursor-pointer transition-all">
+          <input type="checkbox" class="safety-checkbox mt-1 w-5 h-5 accent-emerald-500 rounded cursor-pointer">
+          <div class="text-xs sm:text-sm">
+            <div class="font-bold text-stone-100">4. 確認鋸齒「朝前且齒尖朝下」、雙手八字擺放</div>
+            <div class="text-stone-400 text-[11px] sm:text-xs">雙手分置鋸條兩側推進，手指絕不可放在鋸條正前方！</div>
+          </div>
+        </label>
+      </div>
+
+      <div class="bg-rose-950/50 border border-rose-800/60 rounded-2xl p-2.5 mb-4 text-[11px] sm:text-xs text-rose-200 flex items-center gap-2">
+        <span>🔥</span>
+        <span><strong>操作提醒：</strong>鋸切時請勿在同一個位置停留太久，否則木材會摩擦生熱燒焦！</span>
+      </div>
+
+      <button id="confirmSafetyBtn" disabled class="w-full bg-stone-700 text-stone-400 font-black py-3.5 rounded-2xl text-sm sm:text-base transition-all cursor-not-allowed">
+        請先勾選完成所有安全檢核 (0/4)
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 桌上型線鋸機 (Scroll Saw) 轉彎模擬練習器 - 核心物理與互動引擎
+     * ============================================================================
+     */
+
+    // ----------------------------------------------------------------------------
+    // 1. Web Audio API 音效合成器 (模擬線鋸機噠噠聲、重負載低頻嗡嗡聲、斷條聲)
+    // ----------------------------------------------------------------------------
+    class SawAudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.isRunning = false;
+        this.motorOsc = null;
+        this.stressOsc = null;
+        this.motorGain = null;
+        this.stressGain = null;
+        this.strokeTimer = null;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioContext();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      startMotor() {
+        if (!this.enabled) return;
+        this.init();
+        if (this.isRunning) return;
+        this.isRunning = true;
+
+        // 基礎馬達低頻運轉聲
+        this.motorOsc = this.ctx.createOscillator();
+        this.motorGain = this.ctx.createGain();
+        this.motorOsc.type = 'sawtooth';
+        this.motorOsc.frequency.setValueAtTime(55, this.ctx.currentTime);
+
+        // 低通濾波器讓聲音更像木工機器沉穩運轉
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(180, this.ctx.currentTime);
+
+        this.motorGain.gain.setValueAtTime(0.03, this.ctx.currentTime);
+        this.motorOsc.connect(filter);
+        filter.connect(this.motorGain);
+        this.motorGain.connect(this.ctx.destination);
+        this.motorOsc.start();
+
+        // 側向應力警告共鳴聲 (隨應力提高變大聲且低沉吃力)
+        this.stressOsc = this.ctx.createOscillator();
+        this.stressGain = this.ctx.createGain();
+        this.stressOsc.type = 'triangle';
+        this.stressOsc.frequency.setValueAtTime(95, this.ctx.currentTime);
+        this.stressGain.gain.setValueAtTime(0.0, this.ctx.currentTime);
+
+        this.stressOsc.connect(this.stressGain);
+        this.stressGain.connect(this.ctx.destination);
+        this.stressOsc.start();
+      }
+
+      updateSound(feedSpeed, stressRatio, isCuttingWood) {
+        if (!this.enabled || !this.isRunning || !this.ctx) return;
+        const now = this.ctx.currentTime;
+
+        // 鋸切木頭時馬達負載聲稍微提高
+        const baseFreq = isCuttingWood && Math.abs(feedSpeed) > 0.05 ? 68 : 55;
+        const baseVol = isCuttingWood && Math.abs(feedSpeed) > 0.05 ? 0.055 : 0.025;
+        this.motorOsc.frequency.setTargetAtTime(baseFreq, now, 0.05);
+        this.motorGain.gain.setTargetAtTime(baseVol, now, 0.05);
+
+        // 當應力超過 30% 時，發出明顯的吃力低頻嗡嗡警告聲
+        if (stressRatio > 0.3) {
+          const warnVol = Math.min(0.22, (stressRatio - 0.3) * 0.32);
+          const warnFreq = 85 + stressRatio * 45;
+          this.stressGain.gain.setTargetAtTime(warnVol, now, 0.04);
+          this.stressOsc.frequency.setTargetAtTime(warnFreq, now, 0.04);
+        } else {
+          this.stressGain.gain.setTargetAtTime(0, now, 0.05);
+        }
+      }
+
+      playSnapSound() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+
+        // 清脆的金屬斷裂聲「啪！」
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(900, now);
+        osc.frequency.exponentialRampToValueAtTime(110, now + 0.18);
+
+        gain.gain.setValueAtTime(0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.21);
+
+        // 停止應力聲
+        if (this.stressGain) {
+          this.stressGain.gain.setValueAtTime(0, now);
+        }
+      }
+
+      playWinSound() {
+        if (!this.enabled) return;
+        this.init();
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+        notes.forEach((freq, idx) => {
+          const now = this.ctx.currentTime + idx * 0.11;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.36);
+        });
+      }
+
+      toggle() {
+        this.enabled = !this.enabled;
+        if (!this.enabled && this.isRunning) {
+          if (this.motorGain) this.motorGain.gain.setValueAtTime(0, this.ctx.currentTime);
+          if (this.stressGain) this.stressGain.gain.setValueAtTime(0, this.ctx.currentTime);
+        } else if (this.enabled && !this.isRunning) {
+          this.startMotor();
+        }
+        return this.enabled;
+      }
+    }
+
+    const audio = new SawAudioEngine();
+
+    // ----------------------------------------------------------------------------
+    // 2. 關卡路徑生成器 (在木板局部座標系中定義引導線與木板尺寸)
+    //    木板局部座標系說明：
+    //    - 原點 (0, 0) 為木板中心
+    //    - 初始時木板角度 angle = 0，木板從鋸條上方往鋸條方向推進 (y 增加代表木板向下移動，即鋸條往木板 -y 方向切入)
+    //    - 為了直覺，我們定義路徑從起點 (靠近木板下緣) 往終點 (靠近木板上緣) 延伸
+    // ----------------------------------------------------------------------------
+    const LEVELS = [
+      {
+        id: 0,
+        name: "第 1 關：大波浪線 (S型協調)",
+        boardW: 340,
+        boardH: 520,
+        description: "練習邊推邊轉的協調性，保持穩定前進並順暢轉向。",
+        generatePath: () => {
+          const pts = [];
+          const startY = 230;
+          const endY = -220;
+          const steps = 160;
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const y = startY + (endY - startY) * t;
+            // 前 15% 直線進刀，之後平滑 S 型波浪
+            let x = 0;
+            if (t > 0.12) {
+              const waveT = (t - 0.12) / 0.88;
+              x = Math.sin(waveT * Math.PI * 2.2) * 75 * Math.sin(waveT * Math.PI);
+            }
+            pts.push({ x, y });
+          }
+          return pts;
+        }
+      },
+      {
+        id: 1,
+        name: "第 2 關：蚊香同心圓 (連續曲率)",
+        boardW: 420,
+        boardH: 460,
+        description: "練習維持穩定的旋轉速度與推進節奏，切出圓滑弧線。",
+        generatePath: () => {
+          const pts = [];
+          // 從外緣直線切入圓弧
+          for (let y = 215; y >= 135; y -= 4) {
+            pts.push({ x: 0, y });
+          }
+          // 螺旋線 (阿基米德螺線)
+          const totalAngle = Math.PI * 3.3; // 約 1.65 圈
+          const steps = 220;
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const theta = Math.PI / 2 - t * totalAngle; // 從正下方 (pi/2) 順時針繞入
+            const r = 135 - t * 85; // 半徑從 135 漸縮至 50
+            pts.push({
+              x: Math.cos(theta) * r,
+              y: Math.sin(theta) * r
+            });
+          }
+          return pts;
+        }
+      },
+      {
+        id: 2,
+        name: "第 3 關：直角轉彎 (三步驟退刀)",
+        boardW: 400,
+        boardH: 480,
+        description: "遇到 90 度直角不可硬轉！請先停住 -> 微幅退刀 -> 旋轉木板 -> 前進。",
+        generatePath: () => {
+          const pts = [];
+          const corners = [
+            { x: -70, y: 220 },
+            { x: -70, y: 80 },
+            { x: 80,  y: 80 },
+            { x: 80,  y: -60 },
+            { x: -60, y: -60 },
+            { x: -60, y: -190 }
+          ];
+          for (let c = 0; c < corners.length - 1; c++) {
+            const p1 = corners[c];
+            const p2 = corners[c + 1];
+            const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+            const steps = Math.ceil(dist / 3);
+            for (let i = (c === 0 ? 0 : 1); i <= steps; i++) {
+              const t = i / steps;
+              pts.push({
+                x: p1.x + (p2.x - p1.x) * t,
+                y: p1.y + (p2.y - p1.y) * t
+              });
+            }
+          }
+          return pts;
+        }
+      },
+      {
+        id: 3,
+        name: "第 4 關：綜合愛心 (實戰測驗)",
+        boardW: 420,
+        boardH: 460,
+        description: "結合大弧度與尖角轉折的綜合挑戰，考驗雙手協調與退刀技巧！",
+        generatePath: () => {
+          const pts = [];
+          // 從下方切入愛心底部尖端
+          for (let y = 215; y >= 120; y -= 4) {
+            pts.push({ x: 0, y });
+          }
+          // 右半邊愛心弧線 (從底部尖端往上繞到頂部凹陷處)
+          const steps = 140;
+          for (let i = 1; i <= steps; i++) {
+            const t = i / steps; // 0 (底部) -> 1 (頂部凹谷)
+            const angle = Math.PI * (1 - t); // pi -> 0
+            // 參數式愛心曲線調整
+            const hx = 16 * Math.pow(Math.sin(angle), 3);
+            const hy = -(13 * Math.cos(angle) - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle));
+            pts.push({
+              x: hx * 8.2,
+              y: hy * 8.2 - 15
+            });
+          }
+          // 左半邊愛心弧線 (從頂部凹谷繞回底部尖端)
+          for (let i = 1; i <= steps; i++) {
+            const t = i / steps;
+            const angle = -t * Math.PI; // 0 -> -pi
+            const hx = 16 * Math.pow(Math.sin(angle), 3);
+            const hy = -(13 * Math.cos(angle) - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle));
+            pts.push({
+              x: hx * 8.2,
+              y: hy * 8.2 - 15
+            });
+          }
+          return pts;
+        }
+      }
+    ];
+
+    // ----------------------------------------------------------------------------
+    // 3. 遊戲與模擬狀態變數
+    // ----------------------------------------------------------------------------
+    const canvas = document.getElementById('sawCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let currentLevelIdx = 0;
+    let levelData = null;
+    let targetPath = []; // 木板局部座標系中的目標路線點陣列
+
+    // 鋸條在螢幕上的固定座標（鋸條是圓心！）
+    let bladeScreenX = 0;
+    let bladeScreenY = 0;
+
+    // 木板狀態（相對於鋸條的幾何關係）
+    // boardX, boardY：木板中心在螢幕上的座標
+    // boardAngle：木板旋轉弧度 (0 = 垂直向上，正值 = 順時針旋轉)
+    let boardX = 0;
+    let boardY = 0;
+    let boardAngle = 0;
+
+    // 鋸切軌跡 (Kerf)：記錄在木板局部座標系中的已切點
+    let kerfPoints = [];
+    // 燒焦痕跡 (Burn Marks)：記錄原地停留過久導致碳化發黑的局部座標與程度
+    let burnMarks = [];
+    // 木屑粒子與白煙粒子特效
+    let sawdustParticles = [];
+    let smokeParticles = [];
+
+    // 物理、熱摩擦燒焦與應力狀態
+    let bladeStress = 0;          // 0 ~ 100
+    let bladeHeat = 0;            // 0 ~ 100 (原地摩擦熱度，達到 75 以上產生燒焦痕跡)
+    let burnCount = 0;            // 燒焦次數統計
+    let lastBurnSpot = null;      // 避免同一點重複累計多次燒焦計數
+    let bladeBroken = false;
+    let breakCount = 0;
+    let bladeVibrationPhase = 0;
+    let bladeDeflectionX = 0;     // 鋸條受側壓時的視覺彎曲偏移
+
+    // 機器電源與安全檢核狀態
+    let isSafetyChecked = false;
+    let isPowerOn = false;
+    let motorSpeedRatio = 0;      // 0 (完全靜止) ~ 1 (全速運轉)，模擬關機後的慣性減速
+
+    // 輸入控制狀態
+    let feedInput = 0;            // -1 (退刀) ~ +1 (前進)
+    let turnInput = 0;            // -1 (逆時針左轉) ~ +1 (順時針右轉)
+    let controlMode = 'dual';     // 'dual' (雙手搖桿) | 'direct' (直接觸控)
+
+    // 鍵盤按鍵狀態
+    const keys = { w: false, s: false, a: false, d: false, up: false, down: false, left: false, right: false };
+
+    // 過關與進度統計
+    let pathProgressIndex = 0;    // 已經推進到目標路徑的第幾個點
+    let deviationSamples = [];    // 記錄每次有效前進時與目標線的誤差距離
+    let isLevelCompleted = false;
+
+    // ----------------------------------------------------------------------------
+    // 4. 座標轉換工具 (螢幕座標 <-> 木板局部座標)
+    // ----------------------------------------------------------------------------
+    function screenToBoard(sx, sy) {
+      const dx = sx - boardX;
+      const dy = sy - boardY;
+      const cos = Math.cos(-boardAngle);
+      const sin = Math.sin(-boardAngle);
+      return {
+        x: dx * cos - dy * sin,
+        y: dx * sin + dy * cos
+      };
+    }
+
+    function boardToScreen(bx, by) {
+      const cos = Math.cos(boardAngle);
+      const sin = Math.sin(boardAngle);
+      return {
+        x: boardX + (bx * cos - by * sin),
+        y: boardY + (bx * sin + by * cos)
+      };
+    }
+
+    // 判斷木板局部座標點是否在木板矩形範圍內
+    function isPointInsideBoard(bx, by) {
+      const hw = levelData.boardW / 2;
+      const hh = levelData.boardH / 2;
+      return bx >= -hw && bx <= hw && by >= -hh && by <= hh;
+    }
+
+    // ----------------------------------------------------------------------------
+    // 5. 初始化與重置關卡
+    // ----------------------------------------------------------------------------
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // 鋸條固定在畫面中央偏下（留出上方空間讓木板往前推）
+      const oldBladeX = bladeScreenX;
+      const oldBladeY = bladeScreenY;
+      bladeScreenX = rect.width / 2;
+      bladeScreenY = rect.height * 0.56;
+
+      // 若已有木板位置，保持木板與鋸條的相對位置不變
+      if (oldBladeX !== 0 || oldBladeY !== 0) {
+        boardX += (bladeScreenX - oldBladeX);
+        boardY += (bladeScreenY - oldBladeY);
+      }
+    }
+
+    function loadLevel(idx, keepBreaks = false) {
+      currentLevelIdx = idx;
+      levelData = LEVELS[idx];
+      targetPath = levelData.generatePath();
+
+      const rect = canvas.parentElement.getBoundingClientRect();
+      bladeScreenX = rect.width / 2;
+      bladeScreenY = rect.height * 0.56;
+
+      // 將木板起始點對準鋸條正前方（讓起點剛好位於鋸條前方約 12px 處）
+      const startPt = targetPath[0];
+      boardAngle = 0;
+      boardX = bladeScreenX - startPt.x;
+      boardY = bladeScreenY - (startPt.y + 18);
+
+      kerfPoints = [];
+      burnMarks = [];
+      sawdustParticles = [];
+      smokeParticles = [];
+      bladeStress = 0;
+      bladeHeat = 0;
+      lastBurnSpot = null;
+      bladeBroken = false;
+      bladeDeflectionX = 0;
+      if (!keepBreaks) {
+        breakCount = 0;
+        burnCount = 0;
+      }
+
+      pathProgressIndex = 0;
+      deviationSamples = [];
+      isLevelCompleted = false;
+
+      feedInput = 0;
+      turnInput = 0;
+      resetThrottleUI();
+
+      updateHUD();
+      if (!isSafetyChecked) {
+        setStatus('🥽', '開機前請先完成「安全檢核 SOP」，配戴護目鏡與調整壓腳！', 'text-amber-300');
+      } else {
+        setStatus('🟢', `已載入「${levelData.name}」：右手向上推進，左手微調方向！`, 'text-emerald-300');
+      }
+    }
+
+    // ----------------------------------------------------------------------------
+    // 6. 核心物理引擎：鋸切、退刀、熱摩擦燒焦與側向應力計算
+    // ----------------------------------------------------------------------------
+    function updatePhysics(dt) {
+      // 更新電源慣性轉速（模擬關機後鋸條仍會上下擺動幾秒才停下，強化「人離機停」觀念）
+      if (isPowerOn && !bladeBroken) {
+        motorSpeedRatio = Math.min(1, motorSpeedRatio + dt * 3.5);
+      } else {
+        motorSpeedRatio = Math.max(0, motorSpeedRatio - dt * 0.75);
+      }
+
+      // 更新鋸條高頻上下震動視覺相位
+      bladeVibrationPhase += dt * 45 * motorSpeedRatio;
+
+      // 更新木屑粒子
+      for (let i = sawdustParticles.length - 1; i >= 0; i--) {
+        const p = sawdustParticles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) sawdustParticles.splice(i, 1);
+      }
+
+      // 更新燒焦白煙粒子
+      for (let i = smokeParticles.length - 1; i >= 0; i--) {
+        const s = smokeParticles[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.size += dt * 10;
+        s.life -= dt;
+        if (s.life <= 0) smokeParticles.splice(i, 1);
+      }
+
+      if (bladeBroken || isLevelCompleted) {
+        audio.updateSound(0, 0, false);
+        return;
+      }
+
+      // 若尚未完成安全檢核，或電源關閉中，阻擋推進切削
+      if (!isSafetyChecked || !isPowerOn) {
+        audio.updateSound(0, 0, false);
+        if (motorSpeedRatio > 0.05 && !isPowerOn) {
+          setStatus('⏳', '電源已關閉，鋸條慣性減速中…請等鋸條完全靜止再移動木板或離開！', 'text-amber-300');
+        }
+        return;
+      }
+
+      // 整合鍵盤與觸控輸入
+      let effectiveFeed = feedInput;
+      if (keys.w || keys.up) effectiveFeed = 0.85;
+      if (keys.s || keys.down) effectiveFeed = -0.65;
+
+      let effectiveTurn = turnInput;
+      if (keys.a || keys.left) effectiveTurn = -0.85;
+      if (keys.d || keys.right) effectiveTurn = 0.85;
+
+      // 物理速度參數 (適合學生精準控制的手感)
+      const MAX_FEED_SPEED = 78; // px / sec
+      const MAX_TURN_SPEED = 1.35; // rad / sec
+
+      const linearVel = effectiveFeed * MAX_FEED_SPEED; // 正值=木板向下移動(鋸條往前切)
+      const angularVel = effectiveTurn * MAX_TURN_SPEED; // 正值=木板順時針旋轉
+
+      // 取得目前鋸條在木板局部座標的位置
+      const bladeInBoardBefore = screenToBoard(bladeScreenX, bladeScreenY);
+      const isBladeInWood = isPointInsideBoard(bladeInBoardBefore.x, bladeInBoardBefore.y);
+
+      // ------------------------------------------------------------------------
+      // 熱摩擦燒焦物理機制 (Heat & Scorch Simulation)
+      // 當鋸條已切入木板內部，卻幾乎沒有前進或退刀（停在原地思考或推力過慢）時，
+      // 鋸齒與木料持續高速摩擦生熱，累積熱度並產生白煙與焦黑碳化痕跡！
+      // ------------------------------------------------------------------------
+      if (isBladeInWood && kerfPoints.length > 0 && motorSpeedRatio > 0.8) {
+        const speedMag = Math.abs(linearVel);
+        if (speedMag < 6) {
+          // 停留在同一位置摩擦生熱（約停留 1.8 秒開始冒煙燒焦）
+          bladeHeat = Math.min(100, bladeHeat + 42 * dt);
+
+          if (bladeHeat > 45) {
+            spawnSmoke(bladeScreenX, bladeScreenY, (bladeHeat - 45) / 55);
+          }
+
+          if (bladeHeat >= 75) {
+            recordBurnMark(bladeInBoardBefore.x, bladeInBoardBefore.y, (bladeHeat - 70) / 30);
+          }
+        } else {
+          // 正常推進時，木屑帶走熱量，溫度快速下降
+          bladeHeat = Math.max(0, bladeHeat - 65 * dt);
+        }
+      } else {
+        bladeHeat = Math.max(0, bladeHeat - 80 * dt);
+      }
+
+      // ------------------------------------------------------------------------
+      // 關鍵教學物理機制：側向應力 (Blade Stress) 計算
+      // 1. 若鋸條不在木板內（空轉），轉動木板完全不會產生應力（方便對準起點）。
+      // 2. 若鋸條已切入木板內：
+      //    - 鋸條只有正前方有鋸齒！
+      //    - 當 angularVel != 0（正在旋轉木板）時：
+      //      a) 如果 linearVel <= 0（沒有前進或正在原地轉），側向應力極速暴增！
+      //      b) 如果有前進，但轉彎半徑過急（|angularVel| 相對於 linearVel 過大），應力也會上升。
+      //      c) 特別例外：若木板「退刀」到已切開的寬鬆鋸縫中，允許小幅度微調，但大幅硬轉仍會卡住！
+      // ------------------------------------------------------------------------
+      if (isBladeInWood && kerfPoints.length > 2) {
+        const turnMag = Math.abs(angularVel);
+        if (turnMag > 0.02) {
+          if (linearVel <= 5) {
+            // 【核心錯誤：無前進卻轉彎】
+            // 檢查目前鋸條位置是否在「已經切過的鋸縫」裡（退刀釋放空間狀態）
+            const inClearedKerf = isNearExistingKerf(bladeInBoardBefore.x, bladeInBoardBefore.y, 6);
+            const stressRate = inClearedKerf ? 32 : 85; // 退刀後稍微有點空間，但硬扭還是會斷
+            bladeStress += turnMag * stressRate * dt;
+          } else {
+            // 【正常邊推邊轉】
+            // 計算轉向角速度與前進速度的比值（曲率需求）
+            const turnToFeedRatio = (turnMag * 65) / linearVel;
+            if (turnToFeedRatio > 1.15) {
+              // 轉太急、推太慢
+              bladeStress += (turnToFeedRatio - 1.15) * 42 * dt;
+            } else {
+              // 協調良好，應力自然消退
+              bladeStress = Math.max(0, bladeStress - 55 * dt);
+            }
+          }
+        } else {
+          // 直線前進或靜止時，應力快速釋放
+          bladeStress = Math.max(0, bladeStress - 75 * dt);
+        }
+      } else {
+        bladeStress = Math.max(0, bladeStress - 90 * dt);
+      }
+
+      // 限制應力範圍並觸發斷裂判定
+      if (bladeStress >= 100) {
+        bladeStress = 100;
+        triggerBladeBreak(linearVel <= 5);
+        return;
+      }
+
+      // 更新視覺鋸條彎曲偏移量
+      const targetDeflection = (bladeStress / 100) * 7 * (effectiveTurn >= 0 ? 1 : -1);
+      bladeDeflectionX += (targetDeflection - bladeDeflectionX) * 0.25;
+
+      // ------------------------------------------------------------------------
+      // 更新木板運動學（「鋸條是圓心，木頭是時鐘指針」）
+      // 1. 旋轉：以鋸條 (bladeScreenX, bladeScreenY) 為圓心旋轉木板！
+      // ------------------------------------------------------------------------
+      if (Math.abs(angularVel) > 0.0001) {
+        const dTheta = angularVel * dt;
+        const relX = boardX - bladeScreenX;
+        const relY = boardY - bladeScreenY;
+        const cos = Math.cos(dTheta);
+        const sin = Math.sin(dTheta);
+
+        boardX = bladeScreenX + (relX * cos - relY * sin);
+        boardY = bladeScreenY + (relX * sin + relY * cos);
+        boardAngle += dTheta;
+      }
+
+      // ------------------------------------------------------------------------
+      // 2. 推進與退刀：沿著螢幕垂直方向（鋸齒朝向）移動木板
+      //    前進 (linearVel > 0) -> 木板往下 (+Y) 移動，鋸條往木板前方切入
+      //    退刀 (linearVel < 0) -> 木板往上 (-Y) 移動
+      // ------------------------------------------------------------------------
+      if (Math.abs(linearVel) > 0.01) {
+        // 防呆機制：退刀時，不能直接穿過沒切開的實心木頭往後硬撞
+        const nextBoardY = boardY + linearVel * dt;
+        const testBladeLocal = (() => {
+          const dx = bladeScreenX - boardX;
+          const dy = bladeScreenY - nextBoardY;
+          const cos = Math.cos(-boardAngle);
+          const sin = Math.sin(-boardAngle);
+          return { x: dx * cos - dy * sin, y: dx * sin + dy * cos };
+        })();
+
+        if (linearVel < 0 && isPointInsideBoard(testBladeLocal.x, testBladeLocal.y)) {
+          // 退刀必須沿著已經切開的鋸縫 (kerfPoints) 才能退
+          if (isNearExistingKerf(testBladeLocal.x, testBladeLocal.y, 12)) {
+            boardY = nextBoardY;
+          } else {
+            // 撞到後方未切開的木料，阻擋退刀並微幅增加應力
+            bladeStress = Math.min(95, bladeStress + 25 * dt);
+          }
+        } else {
+          boardY = nextBoardY;
+        }
+      }
+
+      // ------------------------------------------------------------------------
+      // 3. 記錄鋸縫 (Kerf) 與木屑粒子特效
+      // ------------------------------------------------------------------------
+      const bladeInBoardAfter = screenToBoard(bladeScreenX, bladeScreenY);
+      if (isPointInsideBoard(bladeInBoardAfter.x, bladeInBoardAfter.y)) {
+        const lastKerf = kerfPoints[kerfPoints.length - 1];
+        if (!lastKerf || Math.hypot(bladeInBoardAfter.x - lastKerf.x, bladeInBoardAfter.y - lastKerf.y) > 2.2) {
+          // 只有在前進切入新木料時才新增鋸縫與噴木屑
+          if (linearVel > 2) {
+            kerfPoints.push({ x: bladeInBoardAfter.x, y: bladeInBoardAfter.y });
+            spawnSawdust(bladeScreenX, bladeScreenY);
+            evaluateCuttingProgress(bladeInBoardAfter);
+          }
+        }
+      }
+
+      // 更新音效與狀態列提示
+      audio.updateSound(effectiveFeed, bladeStress / 100, isBladeInWood);
+      updateDynamicGuidance(effectiveFeed, effectiveTurn, isBladeInWood);
+      updateHUD();
+    }
+
+    // 檢查某個木板局部座標是否靠近已經切過的鋸縫（用於退刀轉彎判定）
+    function isNearExistingKerf(bx, by, tolerance) {
+      // 排除最後 2 個最新切點，檢查前面已切開的路徑
+      const limit = Math.max(0, kerfPoints.length - 2);
+      for (let i = 0; i < limit; i++) {
+        const kp = kerfPoints[i];
+        if (Math.hypot(bx - kp.x, by - kp.y) <= tolerance) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // 產生木屑噴發粒子
+    function spawnSawdust(sx, sy) {
+      for (let i = 0; i < 2; i++) {
+        const angle = (Math.random() - 0.5) * Math.PI * 1.2 + Math.PI / 2;
+        const speed = 15 + Math.random() * 35;
+        sawdustParticles.push({
+          x: sx + (Math.random() - 0.5) * 4,
+          y: sy + (Math.random() - 0.5) * 4,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: 1.5 + Math.random() * 2,
+          life: 0.4 + Math.random() * 0.4
+        });
+      }
+    }
+
+    // 產生過熱白煙粒子
+    function spawnSmoke(sx, sy, intensity) {
+      if (Math.random() > 0.35 + intensity * 0.5) return;
+      smokeParticles.push({
+        x: sx + (Math.random() - 0.5) * 6,
+        y: sy + (Math.random() - 0.5) * 6,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -18 - Math.random() * 22,
+        size: 3 + Math.random() * 3,
+        life: 0.7 + Math.random() * 0.5,
+        alpha: 0.35 + intensity * 0.45
+      });
+    }
+
+    // 記錄木材燒焦碳化痕跡
+    function recordBurnMark(bx, by, severity) {
+      // 檢查是否已有相近的燒焦點，若無則新增並累計一次燒焦事件
+      const isNewBurnZone = !lastBurnSpot || Math.hypot(bx - lastBurnSpot.x, by - lastBurnSpot.y) > 14;
+      if (isNewBurnZone) {
+        burnCount++;
+        lastBurnSpot = { x: bx, y: by };
+      }
+
+      // 避免陣列過大，若非常接近現有燒焦點則加深其顏色，否則推入新點
+      const existing = burnMarks.find(m => Math.hypot(bx - m.x, by - m.y) < 3.5);
+      if (existing) {
+        existing.intensity = Math.min(1, existing.intensity + 0.08);
+        existing.radius = Math.min(8.5, existing.radius + 0.08);
+      } else {
+        burnMarks.push({
+          x: bx,
+          y: by,
+          radius: 4.5 + severity * 2.5,
+          intensity: 0.55 + severity * 0.45
+        });
+      }
+    }
+
+    // ----------------------------------------------------------------------------
+    // 7. 路線精準度與過關進度評估
+    // ----------------------------------------------------------------------------
+    function evaluateCuttingProgress(bladeLocalPt) {
+      // 尋找目標路徑上距離目前鋸條最近的點（向前搜尋窗口，避免繞圈關卡誤判）
+      const searchStart = Math.max(0, pathProgressIndex - 10);
+      const searchEnd = Math.min(targetPath.length - 1, pathProgressIndex + 25);
+
+      let minDist = Infinity;
+      let closestIdx = pathProgressIndex;
+
+      for (let i = searchStart; i <= searchEnd; i++) {
+        const tp = targetPath[i];
+        const d = Math.hypot(bladeLocalPt.x - tp.x, bladeLocalPt.y - tp.y);
+        if (d < minDist) {
+          minDist = d;
+          closestIdx = i;
+        }
+      }
+
+      if (closestIdx > pathProgressIndex) {
+        pathProgressIndex = closestIdx;
+      }
+
+      // 記錄誤差（超過 45px 視為嚴重偏離）
+      deviationSamples.push(Math.min(45, minDist));
+
+      // 判斷是否抵達終點
+      const endPt = targetPath[targetPath.length - 1];
+      const distToEnd = Math.hypot(bladeLocalPt.x - endPt.x, bladeLocalPt.y - endPt.y);
+
+      if (pathProgressIndex >= targetPath.length - 6 && distToEnd < 18) {
+        completeLevel();
+      }
+    }
+
+    function calculateAccuracy() {
+      if (deviationSamples.length === 0) return 100;
+      const avgErr = deviationSamples.reduce((a, b) => a + b, 0) / deviationSamples.length;
+      // 誤差 0px -> 100%，誤差 35px -> 0%
+      const score = Math.max(0, Math.min(100, Math.round(100 - (avgErr / 35) * 100)));
+      return score;
+    }
+
+    // ----------------------------------------------------------------------------
+    // 8. 斷條事件與過關成績單結算
+    // ----------------------------------------------------------------------------
+    function triggerBladeBreak(wasStationaryTurn) {
+      bladeBroken = true;
+      breakCount++;
+      feedInput = 0;
+      turnInput = 0;
+      resetThrottleUI();
+      audio.playSnapSound();
+      updateHUD();
+
+      const reasonEl = document.getElementById('breakReasonText');
+      if (wasStationaryTurn) {
+        reasonEl.innerHTML = `<strong>原因分析：原地硬轉！</strong><br>木板在沒有往前推進的情況下強行旋轉，鋸條側面被木料死死夾住並折彎，超過極限而斷裂。`;
+      } else {
+        reasonEl.innerHTML = `<strong>原因分析：轉彎過急、推進太慢！</strong><br>在急轉彎處旋轉木板的速度遠大於前進速度，鋸條來不及切開側邊木料就承受過大側向壓力。`;
+      }
+
+      document.getElementById('breakModal').classList.remove('hidden');
+      setStatus('💥', '鋸條已斷裂！請點擊「更換新鋸條」並注意：有前進才能轉彎！', 'text-rose-400');
+    }
+
+    function completeLevel() {
+      isLevelCompleted = true;
+      feedInput = 0;
+      turnInput = 0;
+      resetThrottleUI();
+      audio.playWinSound();
+
+      const acc = calculateAccuracy();
+      document.getElementById('completeLevelName').textContent = levelData.name;
+      document.getElementById('finalAccuracy').textContent = `${acc}%`;
+      document.getElementById('finalBreaks').textContent = `${breakCount} 次`;
+      document.getElementById('finalBurns').textContent = `${burnCount} 次`;
+
+      let grade = 'B 級';
+      let comment = '順利完成鋸切！建議在轉彎時更注意「前進與旋轉的協調」，減少偏離引導線的幅度。';
+
+      if (breakCount === 0 && burnCount === 0 && acc >= 88) {
+        grade = 'S 級 (大師)';
+        comment = '太棒了！零斷條、零燒焦且路線極度精準！你已經完全掌握「有前進才轉彎、不停留空轉」的精髓，可以準備上機實作了！';
+      } else if (breakCount === 0 && burnCount === 0 && acc >= 70) {
+        grade = 'A 級 (優良)';
+        comment = '表現很穩健，全程沒有弄斷鋸條也沒有燒焦！只要在轉彎處再稍微放慢節奏對準虛線，精準度就能達到滿分。';
+      } else if (burnCount > 0 && breakCount === 0) {
+        grade = 'B+ 級 (注意停留)';
+        comment = `零斷條很棒，但木板出現了 ${burnCount} 處燒焦痕跡！在轉角處思考方向時，記得稍微「微幅退刀」離開切口底端，不要讓鋸條在原地摩擦生熱。`;
+      } else if (breakCount >= 2) {
+        grade = 'C 級 (需加強)';
+        comment = `本關斷了 ${breakCount} 根鋸條${burnCount > 0 ? `且有 ${burnCount} 處燒焦` : ''}。請記住：聽到低沉嗡嗡聲代表在硬轉，請立刻停住並「微幅退刀」！`;
+      }
+
+      document.getElementById('finalGrade').textContent = grade;
+      document.getElementById('finalComment').textContent = comment;
+      document.getElementById('completeModal').classList.remove('hidden');
+      setStatus('🏆', '恭喜完成本關練習！請檢視實習成績單（記得關機確認人離機停）。', 'text-emerald-400');
+    }
+
+    // ----------------------------------------------------------------------------
+    // 9. 視覺渲染引擎 (木工工作台、木板紋理、引導虛線、鋸縫、固定圓心鋸條)
+    // ----------------------------------------------------------------------------
+    function render() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+
+      // 1. 繪製深色防滑工作台背景與測量網格線
+      ctx.fillStyle = '#1c1917';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(120, 113, 108, 0.14)';
+      ctx.lineWidth = 1;
+      const gridSize = 40;
+      const offsetX = bladeScreenX % gridSize;
+      const offsetY = bladeScreenY % gridSize;
+      for (let x = offsetX; x < w; x += gridSize) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let y = offsetY; y < h; y += gridSize) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      // 繪製工作台中心十字準星線（輔助學生觀察木板旋轉角度）
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.18)';
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(bladeScreenX, 0); ctx.lineTo(bladeScreenX, h);
+      ctx.moveTo(0, bladeScreenY); ctx.lineTo(w, bladeScreenY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 2. 轉換座標系至木板局部空間，繪製木板、引導線與已切鋸縫
+      ctx.save();
+      ctx.translate(boardX, boardY);
+      ctx.rotate(boardAngle);
+
+      const bw = levelData.boardW;
+      const bh = levelData.boardH;
+
+      // 木板陰影
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.roundRect(-bw / 2 + 8, -bh / 2 + 12, bw, bh, 10);
+      ctx.fill();
+
+      // 溫潤淺色椴木/松木板本體
+      const woodGrad = ctx.createLinearGradient(-bw / 2, -bh / 2, bw / 2, bh / 2);
+      woodGrad.addColorStop(0, '#eab676');
+      woodGrad.addColorStop(0.5, '#dfa35d');
+      woodGrad.addColorStop(1, '#cf8f48');
+      ctx.fillStyle = woodGrad;
+      ctx.beginPath();
+      ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 8);
+      ctx.fill();
+
+      // 繪製自然木紋線條
+      ctx.strokeStyle = 'rgba(146, 64, 14, 0.12)';
+      ctx.lineWidth = 2;
+      for (let gx = -bw / 2 + 24; gx < bw / 2 - 15; gx += 32) {
+        ctx.beginPath();
+        ctx.moveTo(gx, -bh / 2 + 6);
+        ctx.bezierCurveTo(gx + 8, -bh / 6, gx - 8, bh / 6, gx + 3, bh / 2 - 6);
+        ctx.stroke();
+      }
+
+      // 木板邊框
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+
+      // 繪製「目標引導虛線」
+      if (targetPath.length > 1) {
+        // 寬容誤差帶（淺色半透明參考區）
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+        ctx.lineWidth = 14;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        targetPath.forEach((p, idx) => {
+          if (idx === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        });
+        ctx.stroke();
+
+        // 核心黑色/深藍引導虛線
+        ctx.strokeStyle = '#1e3a8a';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        targetPath.forEach((p, idx) => {
+          if (idx === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 起點標記
+        const startPt = targetPath[0];
+        ctx.fillStyle = '#059669';
+        ctx.beginPath();
+        ctx.arc(startPt.x, startPt.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 11px "Noto Sans TC"';
+        ctx.textAlign = 'center';
+        ctx.fillText('起點進刀', startPt.x, startPt.y + 22);
+
+        // 終點靶心標記
+        const endPt = targetPath[targetPath.length - 1];
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.arc(endPt.x, endPt.y, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(endPt.x, endPt.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#7f1d1d';
+        ctx.font = 'bold 12px "Noto Sans TC"';
+        ctx.fillText('終點', endPt.x, endPt.y - 15);
+      }
+
+      // 繪製「已鋸切的深色鋸縫 (Kerf)」
+      if (kerfPoints.length > 1) {
+        ctx.strokeStyle = '#291509';
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        kerfPoints.forEach((kp, idx) => {
+          if (idx === 0) ctx.moveTo(kp.x, kp.y);
+          else ctx.lineTo(kp.x, kp.y);
+        });
+        ctx.stroke();
+      }
+
+      // 繪製「摩擦過熱燒焦碳化痕跡 (Burn Marks)」
+      if (burnMarks.length > 0) {
+        burnMarks.forEach(bm => {
+          const grad = ctx.createRadialGradient(bm.x, bm.y, 1, bm.x, bm.y, bm.radius);
+          grad.addColorStop(0, `rgba(15, 10, 5, ${bm.intensity * 0.95})`);
+          grad.addColorStop(0.55, `rgba(45, 22, 8, ${bm.intensity * 0.75})`);
+          grad.addColorStop(1, 'rgba(80, 40, 15, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(bm.x, bm.y, bm.radius, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      ctx.restore();
+
+      // 3. 繪製木屑噴發粒子與過熱白煙粒子
+      ctx.fillStyle = '#fde68a';
+      sawdustParticles.forEach(p => {
+        ctx.globalAlpha = Math.max(0, p.life * 1.5);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      smokeParticles.forEach(s => {
+        ctx.globalAlpha = Math.max(0, s.life * s.alpha);
+        ctx.fillStyle = '#e7e5e4';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
+      // 4. 繪製固定在工作台中央的「線鋸鋸條點 (Blade)、壓腳指示環與安全手部禁區」
+      drawBladeAssembly();
+    }
+
+    function drawBladeAssembly() {
+      const stressRatio = bladeStress / 100;
+      const heatRatio = bladeHeat / 100;
+      const vibRadius = bladeBroken ? 0 : Math.sin(bladeVibrationPhase) * 1.3 * motorSpeedRatio;
+
+      // 繪製「安全手部禁區」示意（鋸條正前方紅色警示扇區，提醒手指絕不可放在鋸條正前方）
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.08)';
+      ctx.beginPath();
+      ctx.moveTo(bladeScreenX, bladeScreenY);
+      ctx.arc(bladeScreenX, bladeScreenY, 52, -Math.PI * 0.65, -Math.PI * 0.35);
+      ctx.closePath();
+      ctx.fill();
+
+      // 外圍半透明「壓腳 (Hold-down) 與旋轉圓心參考環」
+      ctx.strokeStyle = stressRatio > 0.65
+        ? 'rgba(239, 68, 68, 0.75)'
+        : isSafetyChecked ? 'rgba(16, 185, 129, 0.45)' : 'rgba(251, 191, 36, 0.35)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(bladeScreenX, bladeScreenY, 22 + vibRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 前方鋸齒方向指示小箭頭（提醒學生：只有前方有鋸齒！）
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(bladeScreenX, bladeScreenY - 32);
+      ctx.lineTo(bladeScreenX - 5, bladeScreenY - 24);
+      ctx.lineTo(bladeScreenX + 5, bladeScreenY - 24);
+      ctx.closePath();
+      ctx.fill();
+
+      // 鋸條本體（隨應力與高熱變色及側向偏折）
+      const bx = bladeScreenX + bladeDeflectionX;
+      const by = bladeScreenY;
+
+      // 應力或高溫發光暈
+      const dangerGlow = Math.max(stressRatio, heatRatio);
+      if (dangerGlow > 0.25 && !bladeBroken) {
+        const glowGrad = ctx.createRadialGradient(bx, by, 2, bx, by, 26);
+        const glowColor = heatRatio > stressRatio ? '249, 115, 22' : '239, 68, 68';
+        glowGrad.addColorStop(0, `rgba(${glowColor}, ${dangerGlow * 0.85})`);
+        glowGrad.addColorStop(1, `rgba(${glowColor}, 0)`);
+        ctx.fillStyle = glowGrad;
+        ctx.beginPath();
+        ctx.arc(bx, by, 26, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 鋸條鋼片截面（俯視呈現窄長矩形，前方有尖齒）
+      ctx.fillStyle = bladeBroken
+        ? '#78716c'
+        : dangerGlow > 0.6 ? '#ef4444' : dangerGlow > 0.3 ? '#f59e0b' : '#ffffff';
+      ctx.strokeStyle = '#1c1917';
+      ctx.lineWidth = 1.5;
+
+      ctx.beginPath();
+      ctx.roundRect(bx - 2.5, by - 6, 5, 12, 1.5);
+      ctx.fill();
+      ctx.stroke();
+
+      // 標籤提示（顯示壓腳與鋸條圓心狀態）
+      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      ctx.font = 'bold 11px "Noto Sans TC"';
+      ctx.textAlign = 'left';
+      const statusTag = motorSpeedRatio === 0 ? '鋸條已靜止' : isSafetyChecked ? '壓腳已貼合 / 鋸條圓心' : '鋸條圓心 (未檢核)';
+      ctx.fillText(statusTag, bladeScreenX + 27, bladeScreenY + 4);
+    }
+
+    // ----------------------------------------------------------------------------
+    // 10. UI 更新與即時教學引導文字
+    // ----------------------------------------------------------------------------
+    function updateHUD() {
+      const stressInt = Math.round(bladeStress);
+      const stressBar = document.getElementById('stressBar');
+      const stressText = document.getElementById('stressText');
+
+      stressBar.style.width = `${stressInt}%`;
+
+      if (stressInt < 35) {
+        stressBar.className = 'h-full rounded-full transition-all duration-75 bg-emerald-500';
+        stressText.className = 'text-emerald-400';
+        stressText.textContent = `${stressInt}% (安全)`;
+      } else if (stressInt < 70) {
+        stressBar.className = 'h-full rounded-full transition-all duration-75 bg-amber-500';
+        stressText.className = 'text-amber-400';
+        stressText.textContent = `${stressInt}% (注意節奏)`;
+      } else {
+        stressBar.className = 'h-full rounded-full transition-all duration-75 bg-rose-500 danger-pulse';
+        stressText.className = 'text-rose-400 font-black';
+        stressText.textContent = `${stressInt}% (危險！即將斷條)`;
+      }
+
+      document.getElementById('accuracyDisplay').textContent = `${calculateAccuracy()}%`;
+      document.getElementById('breaksDisplay').textContent = `${breakCount}`;
+      document.getElementById('burnDisplay').textContent = `${burnCount}`;
+
+      // 同步電源按鈕狀態
+      const pwrBtn = document.getElementById('powerToggleBtn');
+      if (pwrBtn) {
+        if (isPowerOn) {
+          pwrBtn.textContent = '⚡ 電源：運轉中';
+          pwrBtn.className = 'bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 text-white text-xs font-black px-2.5 py-1.5 rounded-xl btn-tactile shadow';
+        } else {
+          pwrBtn.textContent = motorSpeedRatio > 0.05 ? '⏳ 慣性減速中' : '🛑 電源：已關閉';
+          pwrBtn.className = 'bg-stone-800 hover:bg-stone-700 border border-rose-500/70 text-rose-300 text-xs font-black px-2.5 py-1.5 rounded-xl btn-tactile';
+        }
+      }
+
+      // 同步左手轉盤視覺角度
+      const dial = document.getElementById('steeringDial');
+      if (dial) {
+        dial.style.transform = `rotate(${(boardAngle * 180) / Math.PI}deg)`;
+      }
+    }
+
+    let lastStatusKey = '';
+    function setStatus(icon, msg, colorClass) {
+      const key = icon + msg;
+      if (key === lastStatusKey) return;
+      lastStatusKey = key;
+      const banner = document.getElementById('statusBanner');
+      document.getElementById('statusIcon').textContent = icon;
+      document.getElementById('statusMessage').textContent = msg;
+      banner.className = `bg-stone-800/95 border-b border-stone-700 px-4 py-1.5 text-center text-xs sm:text-sm font-bold flex items-center justify-center gap-2 z-10 shrink-0 transition-colors ${colorClass}`;
+    }
+
+    function updateDynamicGuidance(feed, turn, inWood) {
+      if (bladeStress >= 70) {
+        setStatus('🚨', '警告：鋸條側向壓力過大！請立刻停止硬轉，先「微幅退刀」釋放壓力！', 'text-rose-400');
+      } else if (bladeHeat >= 72) {
+        setStatus('🔥', '高溫燒焦警告：在同一個位置停留太久了！請往前推進或稍微退刀離開切口底端！', 'text-orange-400');
+      } else if (bladeHeat >= 42) {
+        setStatus('💨', '注意：鋸條正在原地摩擦生熱（開始冒煙），切勿停留過久以免木頭燒焦！', 'text-amber-300');
+      } else if (inWood && Math.abs(turn) > 0.1 && feed <= 0.05) {
+        setStatus('⚠️', '注意：「無前進、不轉彎」！請先往前推進木料，或先退刀再轉向！', 'text-amber-300');
+      } else if (feed < -0.05) {
+        setStatus('🔙', '退刀中：已順原路徑後退清出空間，現在可以微調角度對準新方向。', 'text-sky-300');
+      } else if (feed > 0.05 && Math.abs(turn) > 0.05) {
+        setStatus('✨', '協調良好：邊推邊轉，以鋸條為圓心平順旋轉木板！', 'text-emerald-300');
+      } else if (feed > 0.05) {
+        setStatus('🟢', '穩定推進中：雙手分置鋸條兩側保持平穩，視線看向前方引導虛線。', 'text-emerald-300');
+      }
+    }
+
+    // ----------------------------------------------------------------------------
+    // 11. 平板觸控與滑鼠互動控制綁定 (雙手搖桿 + 推桿 + 直接拖曳)
+    // ----------------------------------------------------------------------------
+    function bindControls() {
+      // 輔助函式：綁定長按按鈕（支援觸控與滑鼠）
+      const bindHoldButton = (btnId, onStart, onEnd) => {
+        const btn = document.getElementById(btnId);
+        const startHandler = (e) => {
+          e.preventDefault();
+          audio.startMotor();
+          btn.classList.add('btn-active');
+          onStart();
+        };
+        const endHandler = (e) => {
+          e.preventDefault();
+          btn.classList.remove('btn-active');
+          onEnd();
+        };
+        btn.addEventListener('pointerdown', startHandler);
+        btn.addEventListener('pointerup', endHandler);
+        btn.addEventListener('pointerleave', endHandler);
+        btn.addEventListener('pointercancel', endHandler);
+      };
+
+      // 左手轉向按鈕
+      bindHoldButton('turnLeftBtn', () => { turnInput = -0.8; }, () => { if (turnInput < 0) turnInput = 0; });
+      bindHoldButton('turnRightBtn', () => { turnInput = 0.8; }, () => { if (turnInput > 0) turnInput = 0; });
+
+      // 模式 B 輔助微調按鈕
+      bindHoldButton('directLeftBtn', () => { turnInput = -0.75; }, () => { if (turnInput < 0) turnInput = 0; });
+      bindHoldButton('directRightBtn', () => { turnInput = 0.75; }, () => { if (turnInput > 0) turnInput = 0; });
+
+      // 右手前進與退刀按鈕
+      bindHoldButton('feedForwardBtn', () => {
+        feedInput = 0.8;
+        setThrottleThumbVisual(0.8);
+      }, () => {
+        feedInput = 0;
+        resetThrottleUI();
+      });
+
+      bindHoldButton('feedReverseBtn', () => {
+        feedInput = -0.6;
+        setThrottleThumbVisual(-0.6);
+      }, () => {
+        feedInput = 0;
+        resetThrottleUI();
+      });
+
+      // 左手圓形轉盤觸控旋轉 (支持手指在轉盤上畫圓微調角度)
+      const wheelZone = document.getElementById('steeringWheelZone');
+      let wheelActive = false;
+      let lastWheelAngle = 0;
+
+      const getWheelPointerAngle = (clientX, clientY) => {
+        const r = wheelZone.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        return Math.atan2(clientY - cy, clientX - cx);
+      };
+
+      wheelZone.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        audio.startMotor();
+        wheelActive = true;
+        wheelZone.setPointerCapture(e.pointerId);
+        lastWheelAngle = getWheelPointerAngle(e.clientX, e.clientY);
+      });
+
+      wheelZone.addEventListener('pointermove', (e) => {
+        if (!wheelActive) return;
+        const curAngle = getWheelPointerAngle(e.clientX, e.clientY);
+        let diff = curAngle - lastWheelAngle;
+        if (diff > Math.PI) diff -= Math.PI * 2;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        lastWheelAngle = curAngle;
+
+        // 轉換為角速度輸入，保留應力物理檢核
+        turnInput = Math.max(-1, Math.min(1, diff * 18));
+      });
+
+      const stopWheel = () => {
+        wheelActive = false;
+        turnInput = 0;
+      };
+      wheelZone.addEventListener('pointerup', stopWheel);
+      wheelZone.addEventListener('pointercancel', stopWheel);
+
+      // 右手垂直推進滑桿 (Throttle Track)
+      const track = document.getElementById('throttleTrack');
+      let throttleActive = false;
+
+      const updateThrottleFromPointer = (clientY) => {
+        const r = track.getBoundingClientRect();
+        const relY = (clientY - r.top) / r.height; // 0 (最上=前進) ~ 1 (最下=退刀)
+        const clamped = Math.max(0, Math.min(1, relY));
+        // 轉換為 -1 ~ +1 (中間 0.45~0.55 為死區停止)
+        let val = (0.5 - clamped) * 2;
+        if (Math.abs(val) < 0.12) val = 0;
+        feedInput = val;
+        setThrottleThumbVisual(val);
+      };
+
+      track.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        audio.startMotor();
+        throttleActive = true;
+        track.setPointerCapture(e.pointerId);
+        updateThrottleFromPointer(e.clientY);
+      });
+
+      track.addEventListener('pointermove', (e) => {
+        if (!throttleActive) return;
+        updateThrottleFromPointer(e.clientY);
+      });
+
+      const stopThrottle = () => {
+        throttleActive = false;
+        feedInput = 0;
+        resetThrottleUI();
+      };
+      track.addEventListener('pointerup', stopThrottle);
+      track.addEventListener('pointercancel', stopThrottle);
+
+      // ------------------------------------------------------------------------
+      // 模式 B：直接在畫布木板上進行單指推進與雙指旋轉觸控
+      // ------------------------------------------------------------------------
+      const activeTouches = new Map();
+      let lastPinchAngle = null;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        audio.startMotor();
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouches.size === 2) {
+          const pts = Array.from(activeTouches.values());
+          lastPinchAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+        }
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!activeTouches.has(e.pointerId)) return;
+        const prev = activeTouches.get(e.pointerId);
+        const cur = { x: e.clientX, y: e.clientY };
+        activeTouches.set(e.pointerId, cur);
+
+        if (controlMode !== 'direct') return;
+
+        if (activeTouches.size === 1) {
+          // 單指上下拖曳控制前進/退刀速度，左右拖曳微幅轉向
+          const dy = cur.y - prev.y;
+          const dx = cur.x - prev.x;
+          feedInput = Math.max(-0.8, Math.min(1.0, dy * 0.14));
+          turnInput = Math.max(-0.9, Math.min(0.9, dx * 0.08));
+        } else if (activeTouches.size === 2) {
+          // 雙指旋轉手勢
+          const pts = Array.from(activeTouches.values());
+          const angle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+          if (lastPinchAngle !== null) {
+            let diff = angle - lastPinchAngle;
+            if (diff > Math.PI) diff -= Math.PI * 2;
+            if (diff < -Math.PI) diff += Math.PI * 2;
+            turnInput = Math.max(-1, Math.min(1, diff * 18));
+          }
+          lastPinchAngle = angle;
+        }
+      });
+
+      const removeTouch = (e) => {
+        activeTouches.delete(e.pointerId);
+        if (activeTouches.size < 2) lastPinchAngle = null;
+        if (activeTouches.size === 0 && controlMode === 'direct') {
+          feedInput = 0;
+          turnInput = 0;
+        }
+      };
+      canvas.addEventListener('pointerup', removeTouch);
+      canvas.addEventListener('pointercancel', removeTouch);
+
+      // 鍵盤支援 (方便老師連接鍵盤投影示範)
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+          e.preventDefault();
+        }
+        audio.startMotor();
+        const k = e.key.toLowerCase();
+        if (k === 'w') keys.w = true;
+        if (k === 's') keys.s = true;
+        if (k === 'a') keys.a = true;
+        if (k === 'd') keys.d = true;
+        if (e.key === 'ArrowUp') keys.up = true;
+        if (e.key === 'ArrowDown') keys.down = true;
+        if (e.key === 'ArrowLeft') keys.left = true;
+        if (e.key === 'ArrowRight') keys.right = true;
+      });
+
+      window.addEventListener('keyup', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'w') keys.w = false;
+        if (k === 's') keys.s = false;
+        if (k === 'a') keys.a = false;
+        if (k === 'd') keys.d = false;
+        if (e.key === 'ArrowUp') keys.up = false;
+        if (e.key === 'ArrowDown') keys.down = false;
+        if (e.key === 'ArrowLeft') keys.left = false;
+        if (e.key === 'ArrowRight') keys.right = false;
+      });
+
+      // 頂部工具列按鈕事件
+      document.getElementById('levelSelect').addEventListener('change', (e) => {
+        loadLevel(parseInt(e.target.value, 10), false);
+      });
+
+      document.getElementById('resetBtn').addEventListener('click', () => {
+        loadLevel(currentLevelIdx, false);
+      });
+
+      document.getElementById('modeToggleBtn').addEventListener('click', (e) => {
+        controlMode = controlMode === 'dual' ? 'direct' : 'dual';
+        const dualPanel = document.getElementById('dualHandControls');
+        const directHint = document.getElementById('directTouchHint');
+        if (controlMode === 'dual') {
+          e.target.textContent = '操作：雙手控制';
+          dualPanel.classList.remove('hidden');
+          directHint.classList.add('hidden');
+        } else {
+          e.target.textContent = '操作：直接觸控';
+          dualPanel.classList.add('hidden');
+          directHint.classList.remove('hidden');
+        }
+      });
+
+      document.getElementById('soundToggleBtn').addEventListener('click', (e) => {
+        const isOn = audio.toggle();
+        e.target.textContent = isOn ? '🔊 音效開' : '🔇 音效關';
+        e.target.classList.toggle('text-amber-400', isOn);
+        e.target.classList.toggle('text-stone-400', !isOn);
+      });
+
+      // 教學提示彈窗控制
+      const helpModal = document.getElementById('helpModal');
+      const safetyModal = document.getElementById('safetyModal');
+      document.getElementById('helpBtn').addEventListener('click', () => helpModal.classList.remove('hidden'));
+      document.getElementById('closeHelpBtn').addEventListener('click', () => helpModal.classList.add('hidden'));
+      document.getElementById('startPracticeBtn').addEventListener('click', () => {
+        helpModal.classList.add('hidden');
+        if (!isSafetyChecked) {
+          safetyModal.classList.remove('hidden');
+        } else {
+          isPowerOn = true;
+          audio.startMotor();
+        }
+      });
+
+      // 開機前安全檢核 SOP 互動邏輯
+      document.getElementById('safetyBtn').addEventListener('click', () => {
+        safetyModal.classList.remove('hidden');
+      });
+
+      const checkboxes = document.querySelectorAll('.safety-checkbox');
+      const confirmSafetyBtn = document.getElementById('confirmSafetyBtn');
+
+      checkboxes.forEach(cb => {
+        cb.addEventListener('change', () => {
+          const checkedCount = Array.from(checkboxes).filter(c => c.checked).length;
+          const total = checkboxes.length;
+          if (checkedCount === total) {
+            confirmSafetyBtn.disabled = false;
+            confirmSafetyBtn.className = 'w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3.5 rounded-2xl text-sm sm:text-base shadow-lg btn-tactile cursor-pointer';
+            confirmSafetyBtn.textContent = '✅ 安全檢核完成，啟動線鋸機電源！';
+          } else {
+            confirmSafetyBtn.disabled = true;
+            confirmSafetyBtn.className = 'w-full bg-stone-700 text-stone-400 font-black py-3.5 rounded-2xl text-sm sm:text-base transition-all cursor-not-allowed';
+            confirmSafetyBtn.textContent = `請先勾選完成所有安全檢核 (${checkedCount}/${total})`;
+          }
+        });
+      });
+
+      confirmSafetyBtn.addEventListener('click', () => {
+        isSafetyChecked = true;
+        isPowerOn = true;
+        safetyModal.classList.add('hidden');
+        audio.startMotor();
+        updateHUD();
+        setStatus('🟢', '安全檢核通過！電源已啟動，請雙手分置兩側平穩推進木板。', 'text-emerald-300');
+      });
+
+      // 電源開關按鈕（人離機停體驗）
+      document.getElementById('powerToggleBtn').addEventListener('click', () => {
+        if (!isSafetyChecked) {
+          safetyModal.classList.remove('hidden');
+          return;
+        }
+        isPowerOn = !isPowerOn;
+        if (isPowerOn) {
+          audio.startMotor();
+          setStatus('⚡', '線鋸機電源已開啟，可以開始鋸切練習。', 'text-emerald-300');
+        } else {
+          feedInput = 0;
+          turnInput = 0;
+          resetThrottleUI();
+          setStatus('🛑', '已關閉電源！注意鋸條因慣性仍會上下擺動幾秒，必須等完全靜止才能離開！', 'text-rose-300');
+        }
+        updateHUD();
+      });
+
+      // 斷條彈窗：「更換新鋸條，從原地繼續練習」
+      document.getElementById('replaceBladeBtn').addEventListener('click', () => {
+        document.getElementById('breakModal').classList.add('hidden');
+        bladeBroken = false;
+        bladeStress = 0;
+        bladeDeflectionX = 0;
+        updateHUD();
+        setStatus('🔧', '已更換新鋸條！請先確認方向或微幅退刀，再平順前進。', 'text-amber-300');
+      });
+
+      // 過關彈窗按鈕
+      document.getElementById('retryLevelBtn').addEventListener('click', () => {
+        document.getElementById('completeModal').classList.add('hidden');
+        loadLevel(currentLevelIdx, false);
+      });
+
+      document.getElementById('nextLevelBtn').addEventListener('click', () => {
+        document.getElementById('completeModal').classList.add('hidden');
+        const nextIdx = (currentLevelIdx + 1) % LEVELS.length;
+        document.getElementById('levelSelect').value = nextIdx;
+        loadLevel(nextIdx, false);
+      });
+    }
+
+    function setThrottleThumbVisual(val) {
+      const thumb = document.getElementById('throttleThumb');
+      if (!thumb) return;
+      // val: +1 (top) -> 0 (center) -> -1 (bottom)
+      const pct = (1 - val) * 50; // 0% ~ 100%
+      thumb.style.top = `calc(${pct}% - 22px)`;
+      if (val > 0.05) {
+        thumb.className = 'absolute left-1 right-1 h-11 bg-gradient-to-b from-emerald-400 to-emerald-600 rounded-xl shadow-lg border border-emerald-200 flex items-center justify-center text-white font-black text-xs pointer-events-none';
+        thumb.textContent = '前進 ▲';
+      } else if (val < -0.05) {
+        thumb.className = 'absolute left-1 right-1 h-11 bg-gradient-to-b from-sky-400 to-sky-600 rounded-xl shadow-lg border border-sky-200 flex items-center justify-center text-white font-black text-xs pointer-events-none';
+        thumb.textContent = '退刀 ▼';
+      } else {
+        resetThrottleUI();
+      }
+    }
+
+    function resetThrottleUI() {
+      const thumb = document.getElementById('throttleThumb');
+      if (!thumb) return;
+      thumb.style.top = 'calc(50% - 22px)';
+      thumb.className = 'absolute left-1 right-1 h-11 bg-gradient-to-b from-stone-500 to-stone-700 rounded-xl shadow-lg border border-stone-400 flex items-center justify-center text-white font-black text-xs pointer-events-none';
+      thumb.textContent = '停止';
+    }
+
+    // ----------------------------------------------------------------------------
+    // 12. 主動畫迴圈
+    // ----------------------------------------------------------------------------
+    let lastTimestamp = 0;
+    function mainLoop(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+
+      updatePhysics(dt);
+      render();
+
+      requestAnimationFrame(mainLoop);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    window.onload = () => {
+      resizeCanvas();
+      bindControls();
+      loadLevel(0, false);
+      // 首次載入先顯示教學要領，接著引導進入「開機前安全檢核 SOP」
+      document.getElementById('helpModal').classList.remove('hidden');
+      requestAnimationFrame(mainLoop);
+    };
+  </script>
+</body>
+</html>
